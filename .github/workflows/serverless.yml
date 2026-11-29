@@ -1,0 +1,91 @@
+
+name: Serverless Homework - Docker Test
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "09-serverless/**"
+      - ".github/workflows/serverless.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-lambda-container:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download model and sample image
+        working-directory: 09-serverless
+        run: |
+          curl -fL -o hair_classifier_v1.onnx \
+            https://github.com/alexeygrigorev/large-datasets/releases/download/hairstyle/hair_classifier_v1.onnx
+
+          curl -fL -o hair_classifier_v1.onnx.data \
+            https://github.com/alexeygrigorev/large-datasets/releases/download/hairstyle/hair_classifier_v1.onnx.data
+
+          curl -fL -o sample.jpeg \
+            https://habrastorage.org/webt/yf/_d/ok/yf_dokzqy3vcritme8ggnzqlvwa.jpeg
+
+      - name: Verify downloaded files
+        working-directory: 09-serverless
+        run: |
+          echo "2b1adcb51745b73609ac7efebf3b6199483a931ed6dfe35ab925978f4357c2d8  hair_classifier_v1.onnx" | sha256sum -c -
+          echo "6ba88582d6098a535f918d9a56ad23800f919ad7bd5aad67e5b2bb3e289e5a7e  hair_classifier_v1.onnx.data" | sha256sum -c -
+          echo "6b3ae4003b5b6d54b51ee4d5fc5f183126bb1be0bf7066e5a846785fdcbfd2f5  sample.jpeg" | sha256sum -c -
+
+      - name: Build Docker image
+        run: |
+          docker build -t hairstyle-lambda:ci ./09-serverless
+
+      - name: Start Lambda container
+        run: |
+          docker run -d \
+            --name hairstyle-lambda-test \
+            -p 9000:8080 \
+            hairstyle-lambda:ci
+
+      - name: Invoke Lambda and verify prediction
+        run: |
+          curl --fail --silent --show-error \
+            --retry 20 \
+            --retry-delay 3 \
+            --retry-all-errors \
+            -X POST \
+            http://localhost:9000/2015-03-31/functions/function/invocations \
+            -H "Content-Type: application/json" \
+            -d '{"image_url":"https://habrastorage.org/webt/yf/_d/ok/yf_dokzqy3vcritme8ggnzqlvwa.jpeg"}' \
+            -o response.json
+
+          cat response.json
+
+          python - <<'PY'
+          import json
+
+          with open("response.json") as f:
+              response = json.load(f)
+
+          assert response["statusCode"] == 200, response
+
+          result = json.loads(response["body"])
+          probability = result["straight_probability"]
+
+          print(f"\nStraight probability: {probability}")
+          print(f"Predicted class: {'straight' if result['straight'] else 'not straight'}")
+
+          assert abs(probability - 0.728) <= 0.02, (
+              f"Unexpected probability: {probability}"
+          )
+
+          print("Lambda container test passed!")
+          PY
+
+      - name: Show container logs if workflow fails
+        if: failure()
+        run: docker logs hairstyle-lambda-test
