@@ -11,7 +11,7 @@ references to the 2025 directory or to a prior model.
 From the repository root:
 
 ```bash
-cd cohorts/2026/homework/05-deployment
+cd 10-kubernetes/05-deployment
 docker build -t zoomcamp-model:2026-hw10 .
 docker run --rm -p 9696:9696 zoomcamp-model:2026-hw10
 ```
@@ -32,11 +32,11 @@ The request uses a complete 2026 lead record and the response schema is:
 ```
 
 The probability is deterministic for the checked-in artifact. Stop the local
-container before creating the Kubernetes service, then move to the manifest
+container before testing the Kubernetes deployment. Then, move to the manifest
 directory:
 
 ```bash
-cd ../10-kubernetes
+cd ..
 ```
 
 ## Question 1 — local container schema
@@ -44,12 +44,16 @@ cd ../10-kubernetes
 Run the container and `q6_test.py`. Report `conversion_probability` rounded to
 three decimal places. The grader accepts an absolute error of `0.005`.
 
+**Answer: `0.770`**
+
+
 ## Installing `kubectl` and `kind`
 
 Install `kubectl` and `kind` using their official installation instructions if
 they are not already available. Record their versions in your notes. Version
 checks are setup diagnostics, not graded answers, because the client binaries
 are maintained independently of this homework.
+
 
 ## Question 2 — environment check
 
@@ -62,6 +66,12 @@ kubectl version --client
 
 Record the output. Do not submit a version-specific multiple-choice answer.
 
+**Answer:**
+`kind version 0.33.0`
+`Client Version: v1.37.2`
+`Kustomize Version: v5.8.1`
+
+
 ## Create a cluster
 
 Use a named cluster so that the commands do not accidentally target an
@@ -72,6 +82,7 @@ kind create cluster --name mlzoomcamp-2026
 kubectl cluster-info --context kind-mlzoomcamp-2026
 ```
 
+
 ## Question 3 — Kubernetes primitives
 
 What is the smallest deployable computing unit that Kubernetes creates and
@@ -81,6 +92,9 @@ manages?
 - Pod
 - Deployment
 - Service
+
+**Answer: `Pod`**
+
 
 ## Question 4 — default service type
 
@@ -100,6 +114,9 @@ What is the `TYPE` of the service named `kubernetes`?
 This is a property of the named kind cluster's default service, not of an
 external cloud provider.
 
+**Answer: `ClusterIP`**
+
+
 ## Question 5 — load the local image
 
 Kind nodes cannot automatically see images in the host Docker daemon. Load the
@@ -116,6 +133,9 @@ Which command performs this operation?
 - `kind build node-image`
 - `kind load docker-image`
 - `kubectl apply`
+
+**Answer: `kind load docker-image`**
+
 
 ## Question 6 — deploy the API
 
@@ -137,6 +157,9 @@ What value is used for the container port?
 - `9000`
 - `9696`
 
+**Answer: `9696`**
+
+
 ## Question 7 — expose the deployment
 
 Apply the checked-in service:
@@ -156,6 +179,15 @@ Which selector value routes traffic to the deployment?
 - `app: subscription`
 - `app: lead-scoring`
 - `app: zoomcamp-model`
+
+**Answer: `app: subscription`**
+
+**Observed Service details:**
+- Service: `subscription`
+- Type: `ClusterIP`
+- Port: `80/TCP`
+- Cluster IP: `10.96.81.141`
+
 
 Forward the service port and run the same client:
 
@@ -195,3 +227,19 @@ replicas happened to appear during an uncontrolled load test. As an optional
 experiment, run a loop that posts requests to the forwarded service and watch
 `kubectl get hpa subscription-hpa --watch`; the observed replica count is not
 graded.
+
+**Answer: `3`**
+
+
+### Observed HPA status
+
+- HPA: subscription-hpa
+- Target: Deployment/subscription
+- Minimum replicas: 1
+- Maximum replicas: 3
+- Current replicas: 1
+- CPU target: 20%
+- CPU metrics: Unknown
+
+Reason: The Kubernetes Metrics API is unavailable, so Pod CPU
+utilisation cannot be retrieved.
